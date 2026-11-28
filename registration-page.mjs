@@ -1,0 +1,54 @@
+// Dormant form adapter. No client creation or network calls on import.
+import {REGISTRATION_ENABLED,registerTrial,activateTrial} from './registration-auth.mjs';
+export function bindRegistrationPage(options){
+  if(!REGISTRATION_ENABLED)return false;
+  const {document,client,getCaptchaToken,redirectUrl}=options;
+  const form=document.getElementById('registrationForm'),status=document.getElementById('registrationStatus');
+  const fieldset=form?.querySelector('fieldset');
+  if(!form||!status||!fieldset||!client||typeof getCaptchaToken!=='function')return false;
+  const value=id=>document.getElementById(id)?.value||'';
+  let busy=false;
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(busy||!form.reportValidity())return;
+    busy=true;
+    const details={company:value('company'),fullName:value('name'),email:value('email'),password:value('password'),acceptedTerms:document.getElementById('acceptTerms')?.checked===true};
+    fieldset.disabled=true;
+    try{
+      const captchaToken=await getCaptchaToken();
+      const result=await registerTrial({client,...details,captchaToken,redirectUrl});
+      status.textContent=result.message;
+    }catch{status.textContent='Registration could not be completed. Check your details and retry.';}
+    finally{document.getElementById('password').value='';fieldset.disabled=false;busy=false;}
+  });
+  fieldset.disabled=false;
+  return true;
+}
+export async function bindActivationPage(options){
+  if(!REGISTRATION_ENABLED)return false;
+  const {document,client}=options;
+  const form=document.getElementById('activationForm'),status=document.getElementById('activationStatus');
+  const fieldset=form?.querySelector('fieldset');
+  if(!form||!status||!fieldset||!client)return false;
+  const {data,error}=await client.auth.getUser();
+  if(error||!data?.user?.email_confirmed_at){status.textContent='Verify your email and sign in first.';return false;}
+  const company=document.getElementById('company'),person=document.getElementById('name');
+  if(!company||!person)return false;
+  company.value=String(data.user.user_metadata?.trial_company_name||'').slice(0,160);
+  person.value=String(data.user.user_metadata?.trial_contact_name||'').slice(0,160);
+  let busy=false;
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(busy||!form.reportValidity())return;
+    busy=true;fieldset.disabled=true;
+    try{
+      const id=await activateTrial({client,company:company.value,fullName:person.value});
+      if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error('Activation response unavailable');
+      status.textContent='Your workspace is ready. Sign in to the TradeTrack application with your verified email.';
+    }catch{status.textContent='Activation could not be completed. Retry or contact TradeTrack support.';fieldset.disabled=false;}
+    finally{busy=false;}
+  });
+  status.textContent='Confirm your company and contact details to activate your trial.';
+  fieldset.disabled=false;
+  return true;
+}
