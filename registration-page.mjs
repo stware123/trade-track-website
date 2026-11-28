@@ -43,14 +43,15 @@ export async function bindActivationPage(options){
   if(!company||!person)return false;
   company.value=String(data.user.user_metadata?.trial_company_name||'').slice(0,160);
   person.value=String(data.user.user_metadata?.trial_contact_name||'').slice(0,160);
-  let busy=false;
+  let busy=false,complete=false;
   form.addEventListener('submit',async event=>{
     event.preventDefault();
-    if(busy||!form.reportValidity())return;
+    if(busy||complete||!form.reportValidity())return;
     busy=true;fieldset.disabled=true;
     try{
       const id=await activateTrial({client,company:company.value,fullName:person.value,termsVersion,privacyVersion,acceptedTerms:accept.checked===true,acknowledgedPrivacy:privacy.checked===true});
       if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error('Activation response unavailable');
+      complete=true;
       status.textContent='Your workspace is ready. Sign in to the TradeTrack application with your verified email.';
     }catch{status.textContent='Activation could not be completed. Retry or contact TradeTrack support.';fieldset.disabled=false;}
     finally{busy=false;}
