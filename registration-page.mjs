@@ -2,15 +2,15 @@
 import {REGISTRATION_ENABLED,registerTrial,activateTrial} from './registration-auth.mjs';
 export function bindRegistrationPage(options){
   if(!REGISTRATION_ENABLED)return false;
-  const {document,client,getCaptchaToken,redirectUrl}=options;
+  const {document,client,getCaptchaToken,redirectUrl,navigate}=options;
   const form=document.getElementById('registrationForm'),status=document.getElementById('registrationStatus');
   const fieldset=form?.querySelector('fieldset');
-  if(!form||!status||!fieldset||!client||typeof getCaptchaToken!=='function')return false;
+  if(!form||!status||!fieldset||!client||typeof getCaptchaToken!=='function'||typeof navigate!=='function')return false;
   const value=id=>document.getElementById(id)?.value||'';
-  let busy=false;
+  let busy=false,complete=false;
   form.addEventListener('submit',async event=>{
     event.preventDefault();
-    if(busy||!form.reportValidity())return;
+    if(busy||complete||!form.reportValidity())return;
     busy=true;
     const details={company:value('company'),fullName:value('name'),email:value('email'),password:value('password'),acceptedTerms:document.getElementById('acceptTerms')?.checked===true,acknowledgedPrivacy:document.getElementById('ackPrivacy')?.checked===true};
     fieldset.disabled=true;
@@ -18,8 +18,10 @@ export function bindRegistrationPage(options){
       const captchaToken=await getCaptchaToken();
       const result=await registerTrial({client,...details,captchaToken,redirectUrl});
       status.textContent=result.message;
+      navigate('verify.html');
+      complete=true;
     }catch{status.textContent='Registration could not be completed. Check your details and retry.';}
-    finally{document.getElementById('password').value='';fieldset.disabled=false;busy=false;}
+    finally{document.getElementById('password').value='';if(!complete)fieldset.disabled=false;busy=false;}
   });
   fieldset.disabled=false;
   return true;
