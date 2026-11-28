@@ -12,7 +12,7 @@ export function bindRegistrationPage(options){
     event.preventDefault();
     if(busy||!form.reportValidity())return;
     busy=true;
-    const details={company:value('company'),fullName:value('name'),email:value('email'),password:value('password'),acceptedTerms:document.getElementById('acceptTerms')?.checked===true};
+    const details={company:value('company'),fullName:value('name'),email:value('email'),password:value('password'),acceptedTerms:document.getElementById('acceptTerms')?.checked===true,acknowledgedPrivacy:document.getElementById('ackPrivacy')?.checked===true};
     fieldset.disabled=true;
     try{
       const captchaToken=await getCaptchaToken();
@@ -26,10 +26,15 @@ export function bindRegistrationPage(options){
 }
 export async function bindActivationPage(options){
   if(!REGISTRATION_ENABLED)return false;
-  const {document,client}=options;
+  const {document,client,legalVersions}=options;
   const form=document.getElementById('activationForm'),status=document.getElementById('activationStatus');
   const fieldset=form?.querySelector('fieldset');
   if(!form||!status||!fieldset||!client)return false;
+  if(typeof legalVersions?.termsVersion!=='string'||!legalVersions.termsVersion.trim()||typeof legalVersions?.privacyVersion!=='string'||!legalVersions.privacyVersion.trim()){status.textContent='Approved legal notices are not available.';return false;}
+  const accept=document.getElementById('acceptTerms'),privacy=document.getElementById('ackPrivacy');
+  if(!accept||!privacy)return false;
+  const {termsVersion,privacyVersion}=legalVersions;
+  accept.checked=false;privacy.checked=false;
   const {data,error}=await client.auth.getUser();
   if(error||!data?.user?.email_confirmed_at){status.textContent='Verify your email and sign in first.';return false;}
   const company=document.getElementById('company'),person=document.getElementById('name');
@@ -42,7 +47,7 @@ export async function bindActivationPage(options){
     if(busy||!form.reportValidity())return;
     busy=true;fieldset.disabled=true;
     try{
-      const id=await activateTrial({client,company:company.value,fullName:person.value});
+      const id=await activateTrial({client,company:company.value,fullName:person.value,termsVersion,privacyVersion,acceptedTerms:accept.checked===true,acknowledgedPrivacy:privacy.checked===true});
       if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error('Activation response unavailable');
       status.textContent='Your workspace is ready. Sign in to the TradeTrack application with your verified email.';
     }catch{status.textContent='Activation could not be completed. Retry or contact TradeTrack support.';fieldset.disabled=false;}
